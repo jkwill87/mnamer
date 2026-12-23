@@ -107,6 +107,41 @@ def test_no_overwrite(e2e_run, setup_test_files):
 
 
 @pytest.mark.usefixtures("setup_test_dir")
+def test_same_destination(e2e_run):
+    sources = [Path("aladdin.1992.cd1.avi"), Path("aladdin.1992.cd2.avi")]
+    for source in sources:
+        source.write_text(source.name)
+    result = e2e_run("--batch", ".")
+    assert result.code == 0
+    assert result.out.count("skipping (another file was already moved there)") == 1
+    assert "1 out of 2 files processed successfully" in result.out
+    contents = {path.read_text() for path in Path().glob("*.avi")}
+    assert contents == {source.name for source in sources}
+
+
+@pytest.mark.usefixtures("setup_test_dir")
+def test_same_destination__test_mode(e2e_run, setup_test_files):
+    setup_test_files("aladdin.1992.cd1.avi", "aladdin.1992.cd2.avi")
+    result = e2e_run("--batch", "--test", ".")
+    assert result.code == 0
+    assert result.out.count("skipping (another file was already moved there)") == 1
+    assert "1 out of 2 files processed successfully" in result.out
+
+
+@pytest.mark.usefixtures("setup_test_dir")
+def test_overwrite_existing_file(e2e_run):
+    source = Path("aladdin.1992.avi")
+    source.write_text("new")
+    destination = Path("Library/Aladdin (1992).avi")
+    destination.parent.mkdir()
+    destination.write_text("old")
+    result = e2e_run("--batch", "--movie-directory=Library", str(source))
+    assert result.code == 0
+    assert "1 out of 1 files processed successfully" in result.out
+    assert destination.read_text() == "new"
+
+
+@pytest.mark.usefixtures("setup_test_dir")
 def test_ignore(e2e_run, setup_test_files):
     setup_test_files(
         "Downloads/the.goonies.1985.mkv",

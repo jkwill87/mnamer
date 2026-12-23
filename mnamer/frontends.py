@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import override
 
 from mnamer import tty
@@ -66,6 +67,7 @@ class Frontend(ABC):
 
 class Cli(Frontend):
     success_count: int
+    used_destinations: set[Path]
 
     def __init__(self, settings: SettingStore):
         super().__init__(settings)
@@ -73,6 +75,7 @@ class Cli(Frontend):
             tty.error(USAGE)
             raise SystemExit(2)
         self.success_count = 0
+        self.used_destinations = set()
 
     @property
     def total_count(self):
@@ -151,6 +154,13 @@ class Cli(Frontend):
             if self.settings.no_overwrite and target.destination.exists():
                 tty.msg("skipping (--no-overwrite)", MessageType.ALERT)
                 continue
+            if target.destination in self.used_destinations:
+                tty.msg(
+                    "skipping (another file was already moved there): "
+                    f"{target.destination}",
+                    MessageType.ALERT,
+                )
+                continue
 
             self._rename_and_move_file(target)
 
@@ -181,7 +191,7 @@ class Cli(Frontend):
             MessageType.SUCCESS,
         )
         if self.settings.test:
-            self.success_count += 1
+            self._record_success(target)
             return
         try:
             target.relocate()
@@ -189,7 +199,11 @@ class Cli(Frontend):
             tty.msg("FAILED!", MessageType.ERROR)
         else:
             tty.msg("OK!", MessageType.SUCCESS)
-            self.success_count += 1
+            self._record_success(target)
+
+    def _record_success(self, target: Target):
+        self.success_count += 1
+        self.used_destinations.add(target.destination)
 
     def _report_results(self) -> None:
         if self.success_count == 0:
