@@ -459,6 +459,22 @@ fn sole_video_fallback_rejects_explicitly_conflicting_identities() {
         ("The.Simpsons.S32E01.mkv", "The.Simpsons.S32E02.en.srt"),
         ("The.Game.1997.mkv", "The.Hunt.2020.en.srt"),
         ("Scream.2022.mkv", "Scream.7.2026.en.srt"),
+        (
+            "Avatar (2009) {tmdb-19995}.mkv",
+            "Avatar (2009) {tmdb-88888}.en.srt",
+        ),
+        (
+            "Avatar (2009) {tmdb-19995} {imdb-tt0499549}.mkv",
+            "Avatar (2009) {tmdb-19995} {imdb-tt1234567}.en.srt",
+        ),
+        (
+            "Firefly {tvmaze-180} S01E01.mkv",
+            "Firefly {tvmaze-180} S01E02.en.srt",
+        ),
+        (
+            "Avatar (2009) {imdb-tt0499549}.en.idx",
+            "Avatar (2009) {imdb-tt1234567}.en.sub",
+        ),
     ] {
         let directory = tempfile::tempdir().unwrap();
         let parsed = [
@@ -795,10 +811,49 @@ async fn explicit_provider_id_overrides_filename_tags() {
         ..FakeSource::default()
     };
     let result = planner(source, options)
-        .plan(vec!["Avatar (2009) {tmdb-42}.mkv".into()])
+        .plan(vec![
+            "Avatar (2009) {tmdb-42}.mkv".into(),
+            "Avatar (2009) {tmdb-19995}.en.srt".into(),
+        ])
         .await
         .unwrap();
-    let metadata = &result.items[0].metadata;
-    assert_eq!(metadata.id_imdb.as_deref(), Some("tt0499549"));
-    assert_eq!(metadata.id_tmdb, None);
+    assert_eq!(result.items.len(), 2);
+    for item in result.items {
+        assert_eq!(item.metadata.id_imdb.as_deref(), Some("tt0499549"));
+        assert_eq!(item.metadata.id_tmdb, None);
+    }
+}
+
+#[test]
+fn provider_ids_disambiguate_subtitles_without_overriding_episode_numbers() {
+    for (other, target, subtitle) in [
+        (
+            "Avatar (2009) {tmdb-19995}.mkv",
+            "Avatar (2009) {tmdb-88888}.mkv",
+            "Avatar (2009) {tmdb-88888}.en.srt",
+        ),
+        (
+            "Halloween (2018).mkv",
+            "Halloween (2018) {tmdb-88888}.mkv",
+            "Halloween (2018) [tmdbid-88888].en.srt",
+        ),
+        (
+            "Firefly {tvmaze-180} S01E02.mkv",
+            "Firefly S01E01.mkv",
+            "Firefly {tvmaze-180} S01E01.en.srt",
+        ),
+    ] {
+        let parsed = [other, target, subtitle]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| ParsedItem {
+                index,
+                source: name.into(),
+                metadata: Metadata::inspect(Path::new(name), None),
+            })
+            .collect::<Vec<_>>();
+        let groups = group_subtitles(&parsed);
+        assert_eq!(groups.len(), 2, "{subtitle}");
+        assert_eq!(groups[1].members, [1, 2], "{subtitle}");
+    }
 }
