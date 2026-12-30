@@ -52,19 +52,27 @@ pub(super) async fn search(
         .name
         .as_deref()
         .ok_or(ProviderError::InvalidQuery(ProviderKind::Tmdb))?;
-    let mut candidates = Vec::new();
-    for page in 1..=5 {
-        let response = endpoints::tmdb::tmdb_search_movies(
+    let search_page = |year, page| {
+        endpoints::tmdb::tmdb_search_movies(
             client,
             key,
             title,
-            None,
+            year,
             language,
             None,
             Some(false),
             Some(page),
         )
-        .await?;
+    };
+    let mut year = query.year;
+    let mut candidates = Vec::new();
+    for page in 1..=5 {
+        let mut response = search_page(year, page).await?;
+        // A filename can carry a different release year from TMDb.
+        if page == 1 && year.is_some() && response.results.is_empty() {
+            year = None;
+            response = search_page(year, page).await?;
+        }
         for movie in response.results {
             let index = candidates.len();
             candidates.push(candidate_from_summary(movie, language, index));

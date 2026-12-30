@@ -301,3 +301,30 @@ fn semantic_cache_key_is_sorted_and_contains_no_implicit_credentials() {
     assert!(!first.canonical().contains("token"));
     assert!(!first.canonical().contains("super-secret"));
 }
+
+struct MockJson<F>(F);
+
+#[async_trait::async_trait]
+impl<F: Fn(Request) -> serde_json::Value + Send + Sync + 'static> Middleware for MockJson<F> {
+    async fn handle(
+        &self,
+        request: Request,
+        _: &mut Extensions,
+        _: Next<'_>,
+    ) -> MiddlewareResult<Response> {
+        Ok(http::Response::new((self.0)(request).to_string()).into())
+    }
+}
+
+impl ApiClient {
+    /// Handles provider requests in memory without contacting the real endpoint.
+    pub(crate) fn mock_json(
+        respond: impl Fn(Request) -> serde_json::Value + Send + Sync + 'static,
+    ) -> Self {
+        let mut client = Self::without_cache().unwrap();
+        client.inner = ClientBuilder::from_client(client.inner)
+            .with(MockJson(respond))
+            .build();
+        client
+    }
+}
