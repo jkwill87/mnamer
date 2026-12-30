@@ -143,6 +143,13 @@ impl Planner {
                     self.options.media,
                     self.options.file_inspection,
                 );
+                // An explicit --id replaces all inferred IDs, including IDs
+                // that a provider would otherwise prefer over an IMDb lookup.
+                if self.options.provider_id.is_some() {
+                    metadata.id_imdb = None;
+                    metadata.id_tmdb = None;
+                    metadata.id_tvmaze = None;
+                }
                 if let Some(language) = &self.options.language {
                     metadata.language = Some(language.clone());
                 }

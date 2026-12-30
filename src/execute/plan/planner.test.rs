@@ -779,3 +779,26 @@ async fn interactive_subtitle_skip_and_interrupt_are_distinct() {
         assert_eq!(result.items[1].outcome, OperationOutcome::Skipped);
     }
 }
+
+#[tokio::test]
+async fn explicit_provider_id_overrides_filename_tags() {
+    let options = PlanningOptions {
+        allow_guess: true,
+        provider_id: Some(ProviderId {
+            source: ProviderIdSource::Imdb,
+            value: "tt0499549".into(),
+        }),
+        ..PlanningOptions::default()
+    };
+    let source = FakeSource {
+        empty: true,
+        ..FakeSource::default()
+    };
+    let result = planner(source, options)
+        .plan(vec!["Avatar (2009) {tmdb-42}.mkv".into()])
+        .await
+        .unwrap();
+    let metadata = &result.items[0].metadata;
+    assert_eq!(metadata.id_imdb.as_deref(), Some("tt0499549"));
+    assert_eq!(metadata.id_tmdb, None);
+}

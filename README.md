@@ -67,6 +67,11 @@ On Windows, `hardlink` and `symlink` are unavailable and omitted from CLI help; 
 Every action checks all destinations before writing. Link actions never overwrite. Batch provider
 misses remain unmatched unless `--allow-guess` is set.
 
+mnamer reads provider IDs from tags such as `Avatar (2009) {tmdb-19995}.mkv`,
+`Avatar (2009) [imdbid-tt0499549].mkv`, and `Firefly {tvmaze-180}/Season 01/Firefly.S01E01.mkv`.
+For TMDb, IMDb, and TVmaze, both `{provider-ID}` and `[providerid-ID]` are recognized.
+The filename takes precedence over the nearest tagged folder. An explicit `--id` overrides both.
+
 Exit codes are `0` for success or no media, `1` for partial or failed processing, `2` for CLI or
 configuration errors, and `130` when interrupted.
 
