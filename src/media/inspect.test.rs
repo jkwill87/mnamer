@@ -432,3 +432,21 @@ fn invalid_provider_tags_do_not_trigger_direct_lookups() {
     assert_eq!(metadata.id_tmdb, None);
     assert_eq!(metadata.id_tvmaze, None);
 }
+
+#[test]
+fn provider_tags_respect_parent_directory_components() {
+    for (path, expected) in [
+        (
+            "/media/Firefly {tvmaze-180}/Season 01/../Firefly.S01E01.mkv",
+            Some("180"),
+        ),
+        (
+            "../Firefly {tvmaze-180}/Other {tvmaze-42}/Season 01/../../Firefly.S01E01.mkv",
+            Some("180"),
+        ),
+        ("Other {tvmaze-42}/../Firefly.S01E01.mkv", None),
+    ] {
+        let metadata = Metadata::inspect_with_file_content(Path::new(path), None, false);
+        assert_eq!(metadata.id_tvmaze.as_deref(), expected, "{path}");
+    }
+}

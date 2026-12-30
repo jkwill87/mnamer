@@ -857,3 +857,26 @@ fn provider_ids_disambiguate_subtitles_without_overriding_episode_numbers() {
         assert_eq!(groups[1].members, [1, 2], "{subtitle}");
     }
 }
+
+#[test]
+fn interleaved_vobsub_pairs_with_the_same_title_keep_their_provider_ids() {
+    let parsed = [
+        "Avatar {tmdb-19995}.en.idx",
+        "Avatar {tmdb-76600}.en.idx",
+        "Avatar {tmdb-76600}.en.sub",
+        "Avatar {tmdb-19995}.en.sub",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, name)| ParsedItem {
+        index,
+        source: name.into(),
+        metadata: Metadata::inspect(Path::new(name), None),
+    })
+    .collect::<Vec<_>>();
+
+    let groups = group_subtitles(&parsed);
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].members, [0, 3]);
+    assert_eq!(groups[1].members, [1, 2]);
+}

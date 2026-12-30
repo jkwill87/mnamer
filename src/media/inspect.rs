@@ -5,7 +5,7 @@ use super::{MediaKind, Metadata, SubtitleFilename};
 use crate::cli::{ExternalId, ExternalIdSource};
 use mediakit::inspect::{FileInspector, FilenameInspector, Inspector};
 use mediakit::meta::{Tag, fields::MediaType};
-use std::path::Path;
+use std::path::{Component, Path};
 
 impl Metadata {
     /// Inspects a filename and converts its tags into mnamer metadata.
@@ -95,7 +95,22 @@ fn split_provider_tag(part: &str) -> Option<(&str, ExternalId)> {
 
 /// Uses the nearest tagged component as a single source of provider IDs.
 fn read_provider_ids(path: &Path, metadata: &mut Metadata) {
-    for name in path.ancestors().map_while(Path::file_name) {
+    // Walking backwards, each ".." cancels one earlier directory. Resolve
+    // this lexically so previews also work for paths that do not exist.
+    let mut skip = 0;
+    for component in path.components().rev() {
+        let name = match component {
+            Component::Normal(name) if skip == 0 => name,
+            Component::Normal(_) => {
+                skip -= 1;
+                continue;
+            }
+            Component::ParentDir => {
+                skip += 1;
+                continue;
+            }
+            _ => continue,
+        };
         let mut found = false;
         for (_, id) in name
             .to_string_lossy()
