@@ -14,8 +14,13 @@ impl Metadata {
         Self::inspect_with_file_content(path, media_override, true)
     }
 
-    /// Inspects media metadata with configurable container probing.
-    pub(crate) fn inspect_with_file_content(
+    /// Inspects media metadata with optional content probing.
+    ///
+    /// Pass `false` to skip container probing and subtitle language detection
+    /// from text, as with `--no-file-inspection`. Filename and directory hints
+    /// are still parsed, and filesystem metadata such as file size may be read.
+    /// Passing `true` is equivalent to [`Self::inspect`].
+    pub fn inspect_with_file_content(
         path: &Path,
         media_override: Option<MediaKind>,
         inspect_file_content: bool,
