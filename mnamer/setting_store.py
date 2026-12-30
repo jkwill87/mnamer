@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -13,6 +14,19 @@ from mnamer.metadata import Metadata
 from mnamer.setting_spec import SettingSpec
 from mnamer.types import MediaType, ProviderType, SettingType
 from mnamer.utils import crawl_out, json_loads, normalize_containers
+
+
+def _find_config() -> Path | None:
+    """Keep existing project and home configs ahead of the XDG fallback."""
+    config = crawl_out(".mnamer-v2.json")
+    if config is not None:
+        return config
+
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    if not config_home.is_absolute():
+        config_home = Path.home() / ".config"
+    config = config_home / "mnamer" / "mnamer-v2.json"
+    return config if config.is_file() else None
 
 
 def _episode_provider(value: str) -> str:
@@ -437,9 +451,11 @@ class SettingStore:
             arguments = arg_loader.load()
         except RuntimeError as e:
             raise MnamerException(e) from e
-        config_path = arguments.get("config_path", crawl_out(".mnamer-v2.json"))
-        config = json_loads(str(config_path)) if config_path else {}
         if not self.config_ignore and not arguments.get("config_ignore"):
+            config_path = arguments.get("config_path")
+            if config_path is None:
+                config_path = _find_config()
+            config = json_loads(str(config_path)) if config_path else {}
             if "api_key_tvdb" in config:
                 raise MnamerException(
                     "The TVDb provider was removed. Remove api_key_tvdb from your config. "

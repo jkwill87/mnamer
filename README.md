@@ -90,7 +90,12 @@ DIRECTIVES:
   --test: mocks the renaming and moving of files
 ```
 
-Parameters can either by entered as command line arguments or from a config file named `.mnamer-v2.json`.
+Command-line parameters override settings in the configuration file.
+Use `--config-path` to select a file or `--config-ignore` to skip configuration.
+Otherwise, mnamer looks for `.mnamer-v2.json` in the current directory, its
+parents and your home directory, using the first match. If none is found, it
+checks `$XDG_CONFIG_HOME/mnamer/mnamer-v2.json`. When `XDG_CONFIG_HOME` is
+unset, empty or relative, the fallback is `~/.config/mnamer/mnamer-v2.json`.
 
 ## Contributions
 
