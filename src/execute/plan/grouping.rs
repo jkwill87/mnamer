@@ -49,16 +49,30 @@ pub(super) fn group_subtitles(parsed: &[ParsedItem]) -> Vec<LogicalTarget> {
         .filter(|(_, item)| item.metadata.is_subtitle())
     {
         let descriptor = SubtitleFilename::parse(&subtitle.source);
-        let eligible = groups
+        let mut eligible = groups
             .iter()
             .enumerate()
             .filter(|(_, group)| {
-                let video = &parsed[group.primary].source;
-                !parsed[group.primary].metadata.is_subtitle()
-                    && video.parent()
+                let video = &parsed[group.primary];
+                !video.metadata.is_subtitle()
+                    && video.source.parent()
                         == subtitle_directory_context(&subtitle.source).media_directory
+                    && common_provider_ids(&subtitle.metadata, &video.metadata)
+                        .all(|(left, right)| left == right)
             })
             .collect::<Vec<_>>();
+        // Prefer matching IDs to a bare stem. A show ID alone cannot
+        // distinguish episodes, so retain the existing identity checks.
+        let matching_id = |(_, group): &(usize, &LogicalTarget)| {
+            let video = &parsed[group.primary].metadata;
+            common_provider_ids(&subtitle.metadata, video)
+                .next()
+                .is_some()
+                && sole_fallback_compatible(&subtitle.metadata, video)
+        };
+        if eligible.iter().any(matching_id) {
+            eligible.retain(matching_id);
+        }
         let stem_matches = descriptor
             .as_ref()
             .and_then(SubtitleFilename::association_key)
@@ -131,6 +145,20 @@ fn video_association_key(path: &Path) -> Option<String> {
         .and_then(|value| value.to_str())
         .map(normalize_association_text)
         .filter(|key| !key.is_empty())
+}
+
+/// Pairs IDs only for providers present on both sides.
+fn common_provider_ids<'a>(
+    left: &'a Metadata,
+    right: &'a Metadata,
+) -> impl Iterator<Item = (&'a str, &'a str)> {
+    [
+        left.id_imdb.as_deref().zip(right.id_imdb.as_deref()),
+        left.id_tmdb.as_deref().zip(right.id_tmdb.as_deref()),
+        left.id_tvmaze.as_deref().zip(right.id_tvmaze.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 /// Returns whether two metadata values share a media identity.
@@ -278,7 +306,9 @@ fn folded_metadata_tokens(value: &str) -> Vec<String> {
 
 /// Returns whether two subtitle files form a companion pair.
 fn subtitle_companions(left: &ParsedItem, right: &ParsedItem) -> bool {
-    if left.source.parent() != right.source.parent() {
+    if left.source.parent() != right.source.parent()
+        || common_provider_ids(&left.metadata, &right.metadata).any(|(a, b)| a != b)
+    {
         return false;
     }
     let (Some(left_name), Some(right_name)) = (

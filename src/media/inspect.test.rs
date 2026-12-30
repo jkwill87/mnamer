@@ -390,3 +390,63 @@ fn supports_all_subtitle_containers_understood_by_mediakit() {
         assert_eq!(metadata.language_sub.as_deref(), Some("en"), "{path}");
     }
 }
+
+#[test]
+fn provider_tags_preserve_the_original_file_and_movie_metadata() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory
+        .path()
+        .join("Avatar (2009) {tmdb-19995} [imdbid-tt0499549].mkv");
+    fs::write(&path, b"fixture").unwrap();
+    let metadata = Metadata::inspect_with_file_content(&path, None, false);
+
+    assert_eq!(metadata.id_tmdb.as_deref(), Some("19995"));
+    assert_eq!(metadata.id_imdb.as_deref(), Some("tt0499549"));
+    assert_eq!(metadata.name.as_deref(), Some("Avatar"));
+    assert_eq!(metadata.year, Some(2009));
+    assert_eq!(metadata.file_size, Some(7));
+}
+
+#[test]
+fn provider_tags_use_the_closest_tagged_component_without_mixing_ids() {
+    let folder = Path::new("Old {imdb-tt1234567}/Firefly [tmdbid-1437]/Season 01");
+    let episode = Metadata::inspect(&folder.join("Firefly.S01E01.mkv"), None);
+    assert_eq!(episode.id_tmdb.as_deref(), Some("1437"));
+    assert_eq!(episode.id_imdb, None);
+
+    let tagged = Metadata::inspect(&folder.join("Firefly {tvmaze-180} S01E01.en.srt"), None);
+    assert_eq!(tagged.id_tvmaze.as_deref(), Some("180"));
+    assert_eq!(tagged.id_tmdb, None);
+    assert_eq!(tagged.series.as_deref(), Some("Firefly"));
+    assert_eq!((tagged.season, tagged.episode), (Some(1), Some(1)));
+    assert_eq!(tagged.language_sub.as_deref(), Some("en"));
+}
+
+#[test]
+fn invalid_provider_tags_do_not_trigger_direct_lookups() {
+    let path = Path::new(
+        "Arrival (2016) {tmdb-0} [imdbid-123] {tvmaze-18446744073709551616} {tmdb-42].mkv",
+    );
+    let metadata = Metadata::inspect(path, None);
+    assert_eq!(metadata.id_imdb, None);
+    assert_eq!(metadata.id_tmdb, None);
+    assert_eq!(metadata.id_tvmaze, None);
+}
+
+#[test]
+fn provider_tags_respect_parent_directory_components() {
+    for (path, expected) in [
+        (
+            "/media/Firefly {tvmaze-180}/Season 01/../Firefly.S01E01.mkv",
+            Some("180"),
+        ),
+        (
+            "../Firefly {tvmaze-180}/Other {tvmaze-42}/Season 01/../../Firefly.S01E01.mkv",
+            Some("180"),
+        ),
+        ("Other {tvmaze-42}/../Firefly.S01E01.mkv", None),
+    ] {
+        let metadata = Metadata::inspect_with_file_content(Path::new(path), None, false);
+        assert_eq!(metadata.id_tvmaze.as_deref(), expected, "{path}");
+    }
+}

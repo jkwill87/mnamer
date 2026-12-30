@@ -2,11 +2,10 @@
 
 use super::subtitle::{detect_language_from_content, subtitle_directory_context};
 use super::{MediaKind, Metadata, SubtitleFilename};
+use crate::cli::{ExternalId, ExternalIdSource};
 use mediakit::inspect::{FileInspector, FilenameInspector, Inspector};
 use mediakit::meta::{Tag, fields::MediaType};
-use std::borrow::Cow;
-use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Component, Path};
 
 impl Metadata {
     /// Inspects a filename and converts its tags into mnamer metadata.
@@ -72,7 +71,63 @@ impl Metadata {
                 metadata.overlay(&ancestor);
             }
         }
+        read_provider_ids(path, &mut metadata);
         metadata
+    }
+}
+
+/// Splits a trailing Plex or Jellyfin tag from the text preceding it.
+/// Reuse the explicit ID parser so malformed tags cannot force a lookup.
+fn split_provider_tag(part: &str) -> Option<(&str, ExternalId)> {
+    let (prefix, tag, suffix) = if let Some(text) = part.strip_suffix('}') {
+        let (prefix, tag) = text.rsplit_once('{')?;
+        (prefix, tag, "")
+    } else {
+        let (prefix, tag) = part.strip_suffix(']')?.rsplit_once('[')?;
+        (prefix, tag, "id")
+    };
+    let (provider, value) = tag.split_once('-')?;
+    let provider = provider.to_ascii_lowercase();
+    let source = provider.strip_suffix(suffix)?;
+    let id = format!("{source}:{value}").parse().ok()?;
+    Some((prefix, id))
+}
+
+/// Uses the nearest tagged component as a single source of provider IDs.
+fn read_provider_ids(path: &Path, metadata: &mut Metadata) {
+    // Walking backwards, each ".." cancels one earlier directory. Resolve
+    // this lexically so previews also work for paths that do not exist.
+    let mut skip = 0;
+    for component in path.components().rev() {
+        let name = match component {
+            Component::Normal(name) if skip == 0 => name,
+            Component::Normal(_) => {
+                skip -= 1;
+                continue;
+            }
+            Component::ParentDir => {
+                skip += 1;
+                continue;
+            }
+            _ => continue,
+        };
+        let mut found = false;
+        for (_, id) in name
+            .to_string_lossy()
+            .split_inclusive(['}', ']'])
+            .filter_map(split_provider_tag)
+        {
+            let field = match id.source {
+                ExternalIdSource::Imdb => &mut metadata.id_imdb,
+                ExternalIdSource::Tmdb => &mut metadata.id_tmdb,
+                ExternalIdSource::Tvmaze => &mut metadata.id_tvmaze,
+            };
+            field.get_or_insert(id.value);
+            found = true;
+        }
+        if found {
+            break;
+        }
     }
 }
 
@@ -132,11 +187,19 @@ pub(super) fn build_filename_inspector(
         MediaKind::Episode => MediaType::Television,
         MediaKind::Unknown => MediaType::Unknown,
     });
-    // The inspector requires UTF-8 for tokenization. Keep the original path for filesystem access.
-    let inspector = match path.file_name().map(OsStr::to_string_lossy) {
-        Some(Cow::Owned(filename)) => FilenameInspector::new(filename),
-        _ => FilenameInspector::new(path),
-    };
+    // Keep the original path for filesystem access. Only mediakit's tokenizer
+    // needs a UTF-8 filename with provider tags removed from the title.
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut filename = String::with_capacity(name.len());
+    for part in name.split_inclusive(['}', ']']) {
+        if let Some((prefix, _)) = split_provider_tag(part) {
+            filename.push_str(prefix);
+            filename.push(' ');
+        } else {
+            filename.push_str(part);
+        }
+    }
+    let inspector = FilenameInspector::new(filename);
     inspector.with_media_type_hint(media_hint).analyze()
 }
 
