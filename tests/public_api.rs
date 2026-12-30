@@ -70,3 +70,23 @@ async fn tmdb_external_lookup_rejects_retired_id_source() {
     ));
     assert!(error.to_string().contains("Use imdb_id"));
 }
+
+#[test]
+fn preview_metadata_without_reading_subtitle_content() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("Arrival.2016.srt");
+    std::fs::write(
+        &path,
+        "1\n00:00:01,000 --> 00:00:04,000\nBonjour tout le monde. Nous attendons le train du matin à la gare. Cette histoire continue avec plusieurs phrases clairement écrites en français.\n",
+    )
+    .unwrap();
+
+    let preview = Metadata::inspect_with_file_content(&path, None, false);
+    assert_eq!(preview.name.as_deref(), Some("Arrival"));
+    assert_eq!(preview.year, Some(2016));
+    assert_eq!(preview.language_sub, None);
+    assert_eq!(
+        Metadata::inspect(&path, None).language_sub.as_deref(),
+        Some("fr")
+    );
+}
